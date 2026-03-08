@@ -1,70 +1,12 @@
-# bank.py - Bank-related classes, interfaces, and design patterns
+# bank.py - Bank class with persistence
 import json
 import os
-from abc import ABC, abstractmethod, ABCMeta
 from typing import Dict, Optional
 
-from account import AccountInterface
+from interfaces import BankInterface, AccountInterface
 from factory import AccountFactory
-
-class SingletonMeta(ABCMeta):
-    """A thread-safe implementation of Singleton."""
-    _instances: Dict[type, object] = {}
-
-    def __call__(cls, *args, **kwargs):
-        if cls not in cls._instances:
-            cls._instances[cls] = super().__call__(*args, **kwargs)
-        return cls._instances[cls]
-
-class BankInterface(ABC):
-    """Abstract interface for bank operations."""
-
-    @abstractmethod
-    def get_account(self, account_id: str, account_type: Optional[str] = None) -> AccountInterface:
-        pass
-
-    @abstractmethod
-    def process_request(self, request: dict) -> dict:
-        pass
-
-class Command(ABC):
-    """Base class for command objects."""
-    @abstractmethod
-    def execute(self):
-        pass
-
-class DepositCommand(Command):
-    def __init__(self, bank: BankInterface, account_id: str, amount: float):
-        self.bank = bank
-        self.account_id = account_id
-        self.amount = amount
-
-    def execute(self):
-        account = self.bank.get_account(self.account_id)
-        account.deposit(self.amount)
-        self.bank._save_accounts()
-        return {'status': 'success', 'balance': account.get_balance()}
-
-class WithdrawCommand(Command):
-    def __init__(self, bank: BankInterface, account_id: str, amount: float):
-        self.bank = bank
-        self.account_id = account_id
-        self.amount = amount
-
-    def execute(self):
-        account = self.bank.get_account(self.account_id)
-        account.withdraw(self.amount)
-        self.bank._save_accounts()
-        return {'status': 'success', 'balance': account.get_balance()}
-
-class BalanceCommand(Command):
-    def __init__(self, bank: BankInterface, account_id: str):
-        self.bank = bank
-        self.account_id = account_id
-
-    def execute(self):
-        account = self.bank.get_account(self.account_id)
-        return {'status': 'success', 'balance': account.get_balance()}
+from patterns import SingletonMeta
+from commands import DepositCommand, WithdrawCommand, BalanceCommand
 
 class Bank(BankInterface, metaclass=SingletonMeta):
     PERSIST_FILE = 'accounts.json'

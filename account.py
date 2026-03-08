@@ -1,21 +1,5 @@
-# account.py - Account-related classes and interfaces
-from abc import ABC, abstractmethod
-from typing import Optional
-
-class AccountInterface(ABC):
-    """Abstract interface for bank accounts."""
-
-    @abstractmethod
-    def deposit(self, amount: float) -> bool:
-        pass
-
-    @abstractmethod
-    def withdraw(self, amount: float) -> bool:
-        pass
-
-    @abstractmethod
-    def get_balance(self) -> float:
-        pass
+# account.py - Account classes
+from interfaces import AccountInterface
 
 class BankAccount(AccountInterface):
     def __init__(self, account_id: str, initial_balance: float = 0.0):

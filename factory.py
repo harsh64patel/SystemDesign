@@ -1,6 +1,7 @@
 # factory.py - Factory pattern for creating accounts
 from typing import Optional
-from account import AccountInterface, BankAccount, SavingsAccount
+from interfaces import AccountInterface
+from account import BankAccount, SavingsAccount
 
 class AccountFactory:
     """Factory that creates different account types."""

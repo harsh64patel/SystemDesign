@@ -1,0 +1,29 @@
+# interfaces.py - Abstract interfaces for the system
+from abc import ABC, abstractmethod
+from typing import Optional
+
+class AccountInterface(ABC):
+    """Abstract interface for bank accounts."""
+
+    @abstractmethod
+    def deposit(self, amount: float) -> bool:
+        pass
+
+    @abstractmethod
+    def withdraw(self, amount: float) -> bool:
+        pass
+
+    @abstractmethod
+    def get_balance(self) -> float:
+        pass
+
+class BankInterface(ABC):
+    """Abstract interface for bank operations."""
+
+    @abstractmethod
+    def get_account(self, account_id: str, account_type: Optional[str] = None) -> AccountInterface:
+        pass
+
+    @abstractmethod
+    def process_request(self, request: dict) -> dict:
+        pass
