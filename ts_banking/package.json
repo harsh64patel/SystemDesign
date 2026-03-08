@@ -1,0 +1,14 @@
+{
+  "name": "ts-banking",
+  "version": "1.0.0",
+  "description": "TypeScript banking system with design patterns",
+  "main": "main.ts",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js"
+  },
+  "devDependencies": {
+    "typescript": "^4.0.0",
+    "@types/node": "^14.0.0"
+  }
+}
