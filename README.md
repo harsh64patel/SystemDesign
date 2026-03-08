@@ -44,3 +44,5 @@ The web interface sends JSON to `/api` which is processed by the same `Bank` log
 4. **Scalability**: Easy to add more features or accounts
 5. **Maintainability**: Code is organized and readable
 6. **Testability**: Components can be tested independently
+7. **Persistence**: Account balances are stored in `accounts.json` so data survives server restarts
+
