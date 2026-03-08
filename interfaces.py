@@ -1,6 +1,7 @@
 # interfaces.py - Abstract interfaces for the system
 from abc import ABC, abstractmethod
 from typing import Optional
+from bank_types import BankRequest, BankResponse
 
 class AccountInterface(ABC):
     """Abstract interface for bank accounts."""
@@ -25,5 +26,10 @@ class BankInterface(ABC):
         pass
 
     @abstractmethod
-    def process_request(self, request: dict) -> dict:
+    def process_request(self, request: BankRequest) -> BankResponse:
+        pass
+
+    @abstractmethod
+    def save_accounts(self):
+        """Save account data (e.g., to disk)."""
         pass

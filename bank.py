@@ -1,12 +1,13 @@
 # bank.py - Bank class with persistence
 import json
 import os
-from typing import Dict, Optional
+from typing import Dict, Optional, Any
 
 from interfaces import BankInterface, AccountInterface
 from factory import AccountFactory
 from patterns import SingletonMeta
 from commands import DepositCommand, WithdrawCommand, BalanceCommand
+from bank_types import BankRequest, BankResponse
 
 class Bank(BankInterface, metaclass=SingletonMeta):
     PERSIST_FILE = 'accounts.json'
@@ -42,7 +43,11 @@ class Bank(BankInterface, metaclass=SingletonMeta):
             self.accounts[account_id] = AccountFactory.create_account(account_id, account_type)
         return self.accounts[account_id]
 
-    def process_request(self, request: dict) -> dict:
+    def save_accounts(self):
+        """Save account data to disk."""
+        self._save_accounts()
+
+    def process_request(self, request: BankRequest) -> BankResponse:
         try:
             action = request.get('action')
             account_id = request.get('account_id')
@@ -56,10 +61,11 @@ class Bank(BankInterface, metaclass=SingletonMeta):
             elif action == 'balance':
                 cmd = BalanceCommand(self, account_id)
             else:
-                return {'status': 'error', 'message': 'Invalid action'}
+                return {'status': 'error', 'balance': None, 'message': 'Invalid action'}
 
-            return cmd.execute()
+            result = cmd.execute()
+            return result
         except ValueError as e:
-            return {'status': 'error', 'message': str(e)}
+            return {'status': 'error', 'balance': None, 'message': str(e)}
         except Exception as e:
-            return {'status': 'error', 'message': 'Internal server error'}
+            return {'status': 'error', 'balance': None, 'message': 'Internal server error'}

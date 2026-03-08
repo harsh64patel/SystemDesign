@@ -2,14 +2,16 @@
 import socket
 import threading
 import json
+from typing import Optional
 from bank import Bank
+from bank_types import BankRequest, BankResponse
 
 class BankingServer:
     def __init__(self, host: str = 'localhost', port: int = 12346):
         self.host = host
         self.port = port
         self.bank = Bank()
-        self.server_socket = None
+        self.server_socket: Optional[socket.socket] = None
 
     def start(self):
         self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -29,11 +31,12 @@ class BankingServer:
                 data = client_socket.recv(1024)
                 if not data:
                     break
-                request = json.loads(data.decode('utf-8'))
-                response = self.bank.process_request(request)
+                request: BankRequest = json.loads(data.decode('utf-8'))
+                response: BankResponse = self.bank.process_request(request)
                 client_socket.send(json.dumps(response).encode('utf-8'))
         except json.JSONDecodeError:
-            client_socket.send(json.dumps({'status': 'error', 'message': 'Invalid JSON'}).encode('utf-8'))
+            error_response: BankResponse = {'status': 'error', 'balance': None, 'message': 'Invalid JSON'}
+            client_socket.send(json.dumps(error_response).encode('utf-8'))
         except Exception as e:
             print(f"Error handling client: {e}")
         finally:

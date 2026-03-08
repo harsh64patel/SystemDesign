@@ -2,13 +2,14 @@
 import socket
 import json
 from typing import Optional
+from bank_types import BankRequest, BankResponse
 
 class BankingClient:
     def __init__(self, host: str = 'localhost', port: int = 12346):
         self.host = host
         self.port = port
 
-    def send_request(self, request: dict) -> dict:
+    def send_request(self, request: BankRequest) -> BankResponse:
         try:
             client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             client_socket.connect((self.host, self.port))
@@ -22,7 +23,7 @@ class BankingClient:
         except json.JSONDecodeError:
             return {'status': 'error', 'message': 'Invalid response from server'}
 
-    def deposit(self, account_id: str, amount: float) -> dict:
+    def deposit(self, account_id: str, amount: float) -> BankResponse:
         request = {
             'action': 'deposit',
             'account_id': account_id,
@@ -30,7 +31,7 @@ class BankingClient:
         }
         return self.send_request(request)
 
-    def withdraw(self, account_id: str, amount: float) -> dict:
+    def withdraw(self, account_id: str, amount: float) -> BankResponse:
         request = {
             'action': 'withdraw',
             'account_id': account_id,
@@ -38,7 +39,7 @@ class BankingClient:
         }
         return self.send_request(request)
 
-    def get_balance(self, account_id: str) -> dict:
+    def get_balance(self, account_id: str) -> BankResponse:
         request = {
             'action': 'balance',
             'account_id': account_id
