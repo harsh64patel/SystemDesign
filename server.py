@@ -2,7 +2,7 @@
 import socket
 import threading
 import json
-from bank_account import Bank
+from bank import Bank
 
 class BankingServer:
     def __init__(self, host: str = 'localhost', port: int = 12346):

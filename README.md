@@ -23,9 +23,12 @@ Run with: `python banking_bad.py`
 - **JSON Communication**: Structured data exchange between client and server
 
 #### Files:
-- `bank_account.py`: Domain logic for bank accounts
-- `server.py`: Server implementation
-- `client.py`: Client implementation
+- `account.py`: Account interfaces and implementations (BankAccount, SavingsAccount, AccountFactory)
+- `bank.py`: Bank interface and implementation with Command pattern
+- `server.py`: Socket-based server
+- `client.py`: Socket-based client
+- `web_server.py`: Flask web server
+- `templates/index.html`: Web UI template
 
 #### To Run (CLI version):
 1. Start the server: `python server.py`
@@ -37,12 +40,15 @@ Run with: `python banking_bad.py`
 3. Open your browser at `http://localhost:5000` and use the form to send requests.
 
 The web interface sends JSON to `/api` which is processed by the same `Bank` logic used by the socket server.
-### Key Improvements:
-1. **Single Responsibility Principle**: Each class has one job
-2. **Encapsulation**: Data and methods are bundled together
-3. **Error Handling**: Proper validation and exception handling
-4. **Scalability**: Easy to add more features or accounts
-5. **Maintainability**: Code is organized and readable
-6. **Testability**: Components can be tested independently
-7. **Persistence**: Account balances are stored in `accounts.json` so data survives server restarts
+### Design Patterns Applied:
+1. **Singleton**: Bank class ensures only one instance exists
+2. **Command**: DepositCommand, WithdrawCommand, BalanceCommand encapsulate operations
+3. **Factory**: AccountFactory creates different account types (BankAccount, SavingsAccount)
+4. **Abstract Factory/Strategy**: AccountInterface allows different account behaviors
+5. **Interface Segregation**: Separate interfaces for Account and Bank operations
+8. **Design Patterns Demonstrated:**
+   - **Singleton** (`Bank`) ensures one shared instance
+   - **Factory** (`AccountFactory`) for creating account types
+   - **Command** (`DepositCommand`, etc.) encapsulates requests as objects
+   - (Patterns such as Strategy or Observer could be added for interest policies or event notifications)
 

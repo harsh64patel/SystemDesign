@@ -3,7 +3,7 @@
 Run this server and point your browser at http://localhost:5000 to interact with accounts.
 """
 from flask import Flask, request, jsonify, render_template
-from bank_account import Bank
+from bank import Bank
 
 app = Flask(__name__)
 bank = Bank()
