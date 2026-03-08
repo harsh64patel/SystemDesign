@@ -1,48 +1,60 @@
-# bank.py - Bank class with persistence
-import json
-import os
-from typing import Dict, Optional
+# bank.py - Bank class orchestration
+from typing import Callable, Dict, List, Optional
 
-from interfaces import BankInterface, AccountInterface
+from interfaces import BankInterface, AccountInterface, AccountStoreInterface
+from account_store import JsonAccountStore
 from factory import AccountFactory
 from patterns import SingletonMeta
-from commands import DepositCommand, WithdrawCommand, BalanceCommand
+from commands import Command, DepositCommand, WithdrawCommand, BalanceCommand
 from bank_types import BankRequest, BankResponse
 
 class Bank(BankInterface, metaclass=SingletonMeta):
-    PERSIST_FILE = 'accounts.json'
-
-    def __init__(self):
+    def __init__(
+        self,
+        account_store: Optional[AccountStoreInterface] = None,
+        account_factory: Optional[Callable[[str, Optional[str]], AccountInterface]] = None,
+    ):
         self.accounts: Dict[str, AccountInterface] = {}
-        self._command_history = []
-        self._redo_history = []
+        self._command_history: List[Command] = []
+        self._redo_history: List[Command] = []
+        self._account_store = account_store or JsonAccountStore()
+        self._account_factory = account_factory or AccountFactory.create_account
+        self._command_builders = {
+            'deposit': lambda request: DepositCommand(
+                self,
+                request['account_id'],
+                request.get('amount', 0),
+            ),
+            'withdraw': lambda request: WithdrawCommand(
+                self,
+                request['account_id'],
+                request.get('amount', 0),
+            ),
+            'balance': lambda request: BalanceCommand(self, request['account_id']),
+        }
         self._load_accounts()
 
-    def _load_accounts(self):
-        """Load account data from disk if present."""
-        if os.path.exists(self.PERSIST_FILE):
-            try:
-                with open(self.PERSIST_FILE, 'r', encoding='utf-8') as f:
-                    data = json.load(f)
-                for acct_id, bal in data.items():
-                    self.accounts[acct_id] = AccountFactory.create_account(acct_id)
-                    self.accounts[acct_id].deposit(bal)  # restore balance
-            except Exception:
-                # ignore corrupt files; start fresh
-                self.accounts = {}
+    def _load_accounts(self) -> None:
+        """Load account data from store."""
+        data = self._account_store.load()
+        for account_id, balance in data.items():
+            account = self._account_factory(account_id)
+            if balance > 0:
+                account.deposit(balance)
+            self.accounts[account_id] = account
 
-    def _save_accounts(self):
-        """Save current account balances to disk."""
+    def _save_accounts(self) -> None:
+        """Persist current balances to store."""
         try:
-            with open(self.PERSIST_FILE, 'w', encoding='utf-8') as f:
-                json.dump({acct: acc.get_balance() for acct, acc in self.accounts.items()}, f)
+            self._account_store.save(
+                {account_id: account.get_balance() for account_id, account in self.accounts.items()}
+            )
         except Exception:
             pass
 
     def get_account(self, account_id: str, account_type: Optional[str] = None) -> AccountInterface:
         if account_id not in self.accounts:
-            # use factory to instantiate proper account type
-            self.accounts[account_id] = AccountFactory.create_account(account_id, account_type)
+            self.accounts[account_id] = self._account_factory(account_id, account_type)
         return self.accounts[account_id]
 
     def save_accounts(self):
@@ -56,23 +68,13 @@ class Bank(BankInterface, metaclass=SingletonMeta):
         last_cmd = self._command_history.pop()
         last_cmd.undo()
         self._redo_history.append(last_cmd)
-        # determine balance after undo by querying bank if needed
-        bal = None
-        if hasattr(last_cmd, 'account') and getattr(last_cmd, 'account') is not None:
-            try:
-                bal = last_cmd.account.get_balance()  # type: ignore[attr-defined]
-            except Exception:
-                bal = None
-        else:
-            # fallback: attempt to get from bank using account_id attribute
-            if hasattr(last_cmd, 'account_id'):
-                try:
-                    bal = self.get_account(last_cmd.account_id).get_balance()
-                except Exception:
-                    bal = None
+        balance = last_cmd.current_balance()
+        account_id = last_cmd.affected_account_id()
+        if balance is None and account_id:
+            balance = self.get_account(account_id).get_balance()
         return {
             'status': 'success',
-            'balance': bal,
+            'balance': balance,
             'message': f"Undid {last_cmd.description()}"
         }
 
@@ -90,27 +92,20 @@ class Bank(BankInterface, metaclass=SingletonMeta):
     def process_request(self, request: BankRequest) -> BankResponse:
         try:
             action = request.get('action')
-            account_id = request.get('account_id')
-            acct_type = request.get('account_type')
-
-            # select command based on action
-            if action == 'deposit':
-                cmd = DepositCommand(self, account_id, request.get('amount', 0))
-            elif action == 'withdraw':
-                cmd = WithdrawCommand(self, account_id, request.get('amount', 0))
-            elif action == 'balance':
-                cmd = BalanceCommand(self, account_id)
-            else:
+            account_id = request.get('account_id', '')
+            if not action or action not in self._command_builders:
                 return {'status': 'error', 'balance': None, 'message': 'Invalid action'}
+            if not account_id:
+                return {'status': 'error', 'balance': None, 'message': 'account_id is required'}
+
+            cmd = self._command_builders[action](request)
 
             result = cmd.execute()
-            # record only mutating commands (deposit/withdraw)
-            if action in ('deposit', 'withdraw'):
+            if cmd.is_mutating():
                 self._command_history.append(cmd)
-                # clear redo history on new action
                 self._redo_history.clear()
             return result
         except ValueError as e:
             return {'status': 'error', 'balance': None, 'message': str(e)}
-        except Exception as e:
+        except Exception:
             return {'status': 'error', 'balance': None, 'message': 'Internal server error'}

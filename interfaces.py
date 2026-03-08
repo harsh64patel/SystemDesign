@@ -1,6 +1,6 @@
 # interfaces.py - Abstract interfaces for the system
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Optional, Dict
 from bank_types import BankRequest, BankResponse
 
 class AccountInterface(ABC):
@@ -32,4 +32,16 @@ class BankInterface(ABC):
     @abstractmethod
     def save_accounts(self):
         """Save account data (e.g., to disk)."""
+        pass
+
+
+class AccountStoreInterface(ABC):
+    """Abstract storage for account balances."""
+
+    @abstractmethod
+    def load(self) -> Dict[str, float]:
+        pass
+
+    @abstractmethod
+    def save(self, data: Dict[str, float]) -> None:
         pass

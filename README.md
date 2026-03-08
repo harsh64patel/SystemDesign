@@ -52,3 +52,40 @@ The web interface sends JSON to `/api` which is processed by the same `Bank` log
    - **Command** (`DepositCommand`, etc.) encapsulates requests as objects
    - (Patterns such as Strategy or Observer could be added for interest policies or event notifications)
 
+
+
+# SOLID Refactor Reasoning (Python Banking System)
+
+## Why Refactor?
+The goal was to keep business logic easy to extend, test, and maintain while reducing coupling between modules.
+
+## S - Single Responsibility Principle (SRP)
+- `Bank` now focuses on orchestration of banking actions and command history.
+- Persistence responsibilities were moved to `JsonAccountStore`.
+- Result: each class has one clear reason to change.
+
+## O - Open/Closed Principle (OCP)
+- Replaced action branching growth risk with a command builder registry (`_command_builders`).
+- New actions can be added by registering a new command builder instead of rewriting core flow logic.
+- Result: behavior is extended with minimal modification to existing code.
+
+## L - Liskov Substitution Principle (LSP)
+- `Bank` no longer inspects command internals using `hasattr` checks.
+- Base `Command` exposes stable methods (`is_mutating`, `affected_account_id`, `current_balance`) used polymorphically.
+- Result: any `Command` subtype can be substituted safely without special-case logic in `Bank`.
+
+## I - Interface Segregation Principle (ISP)
+- Added focused `AccountStoreInterface` with only `load()` and `save()`.
+- Bank/account interfaces remain separate from storage details.
+- Result: consumers depend only on methods they actually need.
+
+## D - Dependency Inversion Principle (DIP)
+- `Bank` depends on abstractions (`AccountStoreInterface`) rather than direct file I/O.
+- Store and account factory are injected via constructor (with sensible defaults).
+- Result: easier unit testing (mock store), lower coupling to infrastructure.
+
+## Practical Outcomes
+- Better testability: mock storage and command behavior cleanly.
+- Better maintainability: reduced hidden coupling and runtime introspection.
+- Better extensibility: adding account types/actions requires fewer edits.
+- Cleaner architecture: domain logic and infrastructure concerns are separated.
