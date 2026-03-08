@@ -1,11 +1,14 @@
 # commands.py - Command pattern implementations
 from abc import ABC, abstractmethod
 from typing import Optional
-from interfaces import BankInterface, AccountInterface
-from bank_types import BankResponse
+
+from bank_types import BankResponse, success_response
+from interfaces import AccountInterface, BankInterface
+
 
 class Command(ABC):
     """Base class for command objects."""
+
     @abstractmethod
     def execute(self) -> BankResponse:
         pass
@@ -28,6 +31,7 @@ class Command(ABC):
     def current_balance(self) -> Optional[float]:
         return None
 
+
 class DepositCommand(Command):
     def __init__(self, bank: BankInterface, account_id: str, amount: float):
         self.bank = bank
@@ -39,11 +43,10 @@ class DepositCommand(Command):
         self.account = self.bank.get_account(self.account_id)
         self.account.deposit(self.amount)
         self.bank.save_accounts()
-        return {
-            'status': 'success',
-            'balance': self.account.get_balance(),
-            'message': f"Deposited {self.amount} into {self.account_id}"
-        }
+        return success_response(
+            message=f"Deposited {self.amount} into {self.account_id}",
+            balance=self.account.get_balance(),
+        )
 
     def undo(self) -> None:
         if self.account:
@@ -62,6 +65,7 @@ class DepositCommand(Command):
     def current_balance(self) -> Optional[float]:
         return self.account.get_balance() if self.account else None
 
+
 class WithdrawCommand(Command):
     def __init__(self, bank: BankInterface, account_id: str, amount: float):
         self.bank = bank
@@ -73,11 +77,10 @@ class WithdrawCommand(Command):
         self.account = self.bank.get_account(self.account_id)
         self.account.withdraw(self.amount)
         self.bank.save_accounts()
-        return {
-            'status': 'success',
-            'balance': self.account.get_balance(),
-            'message': f"Withdrew {self.amount} from {self.account_id}"
-        }
+        return success_response(
+            message=f"Withdrew {self.amount} from {self.account_id}",
+            balance=self.account.get_balance(),
+        )
 
     def undo(self) -> None:
         if self.account:
@@ -96,6 +99,7 @@ class WithdrawCommand(Command):
     def current_balance(self) -> Optional[float]:
         return self.account.get_balance() if self.account else None
 
+
 class BalanceCommand(Command):
     def __init__(self, bank: BankInterface, account_id: str):
         self.bank = bank
@@ -103,15 +107,14 @@ class BalanceCommand(Command):
 
     def execute(self) -> BankResponse:
         account = self.bank.get_account(self.account_id)
-        return {
-            'status': 'success',
-            'balance': account.get_balance(),
-            'message': f"Balance for {self.account_id} is {account.get_balance()}"
-        }
+        return success_response(
+            message=f"Balance for {self.account_id} is {account.get_balance()}",
+            balance=account.get_balance(),
+        )
 
     def undo(self) -> None:
-        # Balance check is read-only, no undo needed
-        pass
+        # Balance check is read-only, no undo needed.
+        return
 
     def description(self) -> str:
         return f"balance check for {self.account_id}"

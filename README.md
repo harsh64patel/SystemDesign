@@ -89,3 +89,12 @@ The goal was to keep business logic easy to extend, test, and maintain while red
 - Better maintainability: reduced hidden coupling and runtime introspection.
 - Better extensibility: adding account types/actions requires fewer edits.
 - Cleaner architecture: domain logic and infrastructure concerns are separated.
+
+## Additional Python Best Practices Applied
+- Centralized response helpers (success_response / error_response) for consistent API payloads.
+- Bank now validates request shape and amount parsing through dedicated builder methods.
+- BankingServer now has cleaner lifecycle control with start()/stop(), socket reuse, timeout-based accept loop, and logging.
+- BankingClient now uses connection timeouts and context-managed sockets.
+- JsonAccountStore now logs load errors and uses atomic save via temp file + os.replace.
+- web_server.py now follows app-factory style (create_app) for better testability and dependency injection.
+

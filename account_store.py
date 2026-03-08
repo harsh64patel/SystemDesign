@@ -1,8 +1,11 @@
 import json
+import logging
 import os
 from typing import Dict
 
 from interfaces import AccountStoreInterface
+
+LOGGER = logging.getLogger(__name__)
 
 
 class JsonAccountStore(AccountStoreInterface):
@@ -18,9 +21,12 @@ class JsonAccountStore(AccountStoreInterface):
             with open(self.file_path, "r", encoding="utf-8") as file:
                 data = json.load(file)
             return {str(account_id): float(balance) for account_id, balance in data.items()}
-        except Exception:
+        except (OSError, ValueError, TypeError) as error:
+            LOGGER.warning("Failed to load account data from %s: %s", self.file_path, error)
             return {}
 
     def save(self, data: Dict[str, float]) -> None:
-        with open(self.file_path, "w", encoding="utf-8") as file:
+        temp_path = f"{self.file_path}.tmp"
+        with open(temp_path, "w", encoding="utf-8") as file:
             json.dump(data, file)
+        os.replace(temp_path, self.file_path)

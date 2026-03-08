@@ -1,12 +1,17 @@
 # bank.py - Bank class orchestration
+import logging
 from typing import Callable, Dict, List, Optional
 
-from interfaces import BankInterface, AccountInterface, AccountStoreInterface
 from account_store import JsonAccountStore
+from bank_types import BankRequest, BankResponse, error_response
+from commands import BalanceCommand, Command, DepositCommand, WithdrawCommand
 from factory import AccountFactory
+from interfaces import AccountInterface, AccountStoreInterface, BankInterface
 from patterns import SingletonMeta
-from commands import Command, DepositCommand, WithdrawCommand, BalanceCommand
-from bank_types import BankRequest, BankResponse
+
+LOGGER = logging.getLogger(__name__)
+CommandBuilder = Callable[[BankRequest], Command]
+
 
 class Bank(BankInterface, metaclass=SingletonMeta):
     def __init__(
@@ -19,20 +24,16 @@ class Bank(BankInterface, metaclass=SingletonMeta):
         self._redo_history: List[Command] = []
         self._account_store = account_store or JsonAccountStore()
         self._account_factory = account_factory or AccountFactory.create_account
-        self._command_builders = {
-            'deposit': lambda request: DepositCommand(
-                self,
-                request['account_id'],
-                request.get('amount', 0),
-            ),
-            'withdraw': lambda request: WithdrawCommand(
-                self,
-                request['account_id'],
-                request.get('amount', 0),
-            ),
-            'balance': lambda request: BalanceCommand(self, request['account_id']),
+        # OCP: actions can be extended via register_command without changing process_request.
+        self._command_builders: Dict[str, CommandBuilder] = {
+            "deposit": self._build_deposit_command,
+            "withdraw": self._build_withdraw_command,
+            "balance": self._build_balance_command,
         }
         self._load_accounts()
+
+    def register_command(self, action: str, builder: CommandBuilder) -> None:
+        self._command_builders[action] = builder
 
     def _load_accounts(self) -> None:
         """Load account data from store."""
@@ -45,67 +46,87 @@ class Bank(BankInterface, metaclass=SingletonMeta):
 
     def _save_accounts(self) -> None:
         """Persist current balances to store."""
-        try:
-            self._account_store.save(
-                {account_id: account.get_balance() for account_id, account in self.accounts.items()}
-            )
-        except Exception:
-            pass
+        self._account_store.save(
+            {account_id: account.get_balance() for account_id, account in self.accounts.items()}
+        )
 
     def get_account(self, account_id: str, account_type: Optional[str] = None) -> AccountInterface:
         if account_id not in self.accounts:
             self.accounts[account_id] = self._account_factory(account_id, account_type)
         return self.accounts[account_id]
 
-    def save_accounts(self):
-        """Save account data to disk."""
+    def save_accounts(self) -> None:
+        """Save account data to store."""
         self._save_accounts()
 
     def undo_last(self) -> BankResponse:
-        """Undo the last executed command, returning updated balance and a descriptive message."""
+        """Undo the last executed command and return updated state."""
         if not self._command_history:
-            return {'status': 'error', 'balance': None, 'message': 'No commands to undo'}
+            return error_response("No commands to undo")
+
         last_cmd = self._command_history.pop()
         last_cmd.undo()
         self._redo_history.append(last_cmd)
+
         balance = last_cmd.current_balance()
         account_id = last_cmd.affected_account_id()
         if balance is None and account_id:
             balance = self.get_account(account_id).get_balance()
+
         return {
-            'status': 'success',
-            'balance': balance,
-            'message': f"Undid {last_cmd.description()}"
+            "status": "success",
+            "balance": balance,
+            "message": f"Undid {last_cmd.description()}",
         }
 
     def redo_last(self) -> BankResponse:
-        """Redo the last undone command, returning the redo result with message."""
+        """Redo the last undone command and return updated state."""
         if not self._redo_history:
-            return {'status': 'error', 'balance': None, 'message': 'No commands to redo'}
+            return error_response("No commands to redo")
+
         cmd = self._redo_history.pop()
         result = cmd.execute()
         self._command_history.append(cmd)
-        # augment result with a human readable message
-        result['message'] = f"Redid {cmd.description()}"
+        result["message"] = f"Redid {cmd.description()}"
         return result
 
     def process_request(self, request: BankRequest) -> BankResponse:
         try:
-            action = request.get('action')
-            account_id = request.get('account_id', '')
+            action = request.get("action")
+            account_id = request.get("account_id", "")
             if not action or action not in self._command_builders:
-                return {'status': 'error', 'balance': None, 'message': 'Invalid action'}
+                return error_response("Invalid action")
             if not account_id:
-                return {'status': 'error', 'balance': None, 'message': 'account_id is required'}
+                return error_response("account_id is required")
 
             cmd = self._command_builders[action](request)
-
             result = cmd.execute()
             if cmd.is_mutating():
                 self._command_history.append(cmd)
                 self._redo_history.clear()
             return result
-        except ValueError as e:
-            return {'status': 'error', 'balance': None, 'message': str(e)}
-        except Exception:
-            return {'status': 'error', 'balance': None, 'message': 'Internal server error'}
+        except ValueError as error:
+            return error_response(str(error))
+        except Exception as error:
+            LOGGER.exception("Unhandled error while processing request: %s", error)
+            return error_response("Internal server error")
+
+    def _build_deposit_command(self, request: BankRequest) -> Command:
+        return DepositCommand(self, request["account_id"], self._parse_amount(request))
+
+    def _build_withdraw_command(self, request: BankRequest) -> Command:
+        return WithdrawCommand(self, request["account_id"], self._parse_amount(request))
+
+    def _build_balance_command(self, request: BankRequest) -> Command:
+        return BalanceCommand(self, request["account_id"])
+
+    @staticmethod
+    def _parse_amount(request: BankRequest) -> float:
+        raw_amount = request.get("amount")
+        if raw_amount is None:
+            raise ValueError("amount is required for this action")
+        try:
+            amount = float(raw_amount)
+        except (TypeError, ValueError) as error:
+            raise ValueError("amount must be a valid number") from error
+        return amount
