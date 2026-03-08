@@ -3,7 +3,6 @@
 Run this server and point your browser at http://localhost:5000 to interact with accounts.
 """
 from flask import Flask, request, jsonify
-from typing import Dict, Any
 from bank import Bank
 from bank_types import BankRequest, BankResponse
 
@@ -34,9 +33,13 @@ def index():
         <input type="number" id="amount" name="amount"><br/>
         <button type="submit">Send</button>
       </form>
+      <button id="undo-btn">Undo Last Action</button>
+      <button id="redo-btn">Redo Last Action</button>
       <pre id="response"></pre>
       <script>
         const form = document.getElementById('form');
+        const undoBtn = document.getElementById('undo-btn');
+        const redoBtn = document.getElementById('redo-btn');
         const responseEl = document.getElementById('response');
         form.addEventListener('submit', async e => {
           e.preventDefault();
@@ -51,7 +54,23 @@ def index():
             body: JSON.stringify(payload)
           });
           const data = await res.json();
-          responseEl.textContent = JSON.stringify(data, null, 2);
+          responseEl.textContent = `${data.message || ''}\nBalance: ${data.balance}`;
+        });
+        undoBtn.addEventListener('click', async () => {
+          const res = await fetch('/undo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          const data = await res.json();
+          responseEl.textContent = `${data.message || ''}\nBalance: ${data.balance}`;
+        });
+        redoBtn.addEventListener('click', async () => {
+          const res = await fetch('/redo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          const data = await res.json();
+          responseEl.textContent = `${data.message || ''}\nBalance: ${data.balance}`;
         });
       </script>
     </body>
@@ -64,6 +83,16 @@ def api() -> BankResponse:
     if not data:
         return jsonify({'status': 'error', 'balance': None, 'message': 'Invalid JSON'}), 400
     response = bank.process_request(data)
+    return jsonify(response)
+
+@app.route('/undo', methods=['POST'])
+def undo() -> BankResponse:
+    response = bank.undo_last()
+    return jsonify(response)
+
+@app.route('/redo', methods=['POST'])
+def redo() -> BankResponse:
+    response = bank.redo_last()
     return jsonify(response)
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 # bank.py - Bank class with persistence
 import json
 import os
-from typing import Dict, Optional, Any
+from typing import Dict, Optional
 
 from interfaces import BankInterface, AccountInterface
 from factory import AccountFactory
@@ -14,6 +14,8 @@ class Bank(BankInterface, metaclass=SingletonMeta):
 
     def __init__(self):
         self.accounts: Dict[str, AccountInterface] = {}
+        self._command_history = []
+        self._redo_history = []
         self._load_accounts()
 
     def _load_accounts(self):
@@ -47,6 +49,44 @@ class Bank(BankInterface, metaclass=SingletonMeta):
         """Save account data to disk."""
         self._save_accounts()
 
+    def undo_last(self) -> BankResponse:
+        """Undo the last executed command, returning updated balance and a descriptive message."""
+        if not self._command_history:
+            return {'status': 'error', 'balance': None, 'message': 'No commands to undo'}
+        last_cmd = self._command_history.pop()
+        last_cmd.undo()
+        self._redo_history.append(last_cmd)
+        # determine balance after undo by querying bank if needed
+        bal = None
+        if hasattr(last_cmd, 'account') and getattr(last_cmd, 'account') is not None:
+            try:
+                bal = last_cmd.account.get_balance()  # type: ignore[attr-defined]
+            except Exception:
+                bal = None
+        else:
+            # fallback: attempt to get from bank using account_id attribute
+            if hasattr(last_cmd, 'account_id'):
+                try:
+                    bal = self.get_account(last_cmd.account_id).get_balance()
+                except Exception:
+                    bal = None
+        return {
+            'status': 'success',
+            'balance': bal,
+            'message': f"Undid {last_cmd.description()}"
+        }
+
+    def redo_last(self) -> BankResponse:
+        """Redo the last undone command, returning the redo result with message."""
+        if not self._redo_history:
+            return {'status': 'error', 'balance': None, 'message': 'No commands to redo'}
+        cmd = self._redo_history.pop()
+        result = cmd.execute()
+        self._command_history.append(cmd)
+        # augment result with a human readable message
+        result['message'] = f"Redid {cmd.description()}"
+        return result
+
     def process_request(self, request: BankRequest) -> BankResponse:
         try:
             action = request.get('action')
@@ -64,6 +104,11 @@ class Bank(BankInterface, metaclass=SingletonMeta):
                 return {'status': 'error', 'balance': None, 'message': 'Invalid action'}
 
             result = cmd.execute()
+            # record only mutating commands (deposit/withdraw)
+            if action in ('deposit', 'withdraw'):
+                self._command_history.append(cmd)
+                # clear redo history on new action
+                self._redo_history.clear()
             return result
         except ValueError as e:
             return {'status': 'error', 'balance': None, 'message': str(e)}
